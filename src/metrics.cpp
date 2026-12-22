@@ -836,6 +836,15 @@ void AppendStorageDiagnostics(
          "Requests attached to pending physical reads, including producers; "
          "excludes delivered results retained by consumers.",
          diagnostics.read_flight_waiters_pending_);
+  append("string_run_reads_total", "counter",
+         "Reads whose bytes served several adjacent segments of one String, "
+         "including those shared with another request.",
+         diagnostics.string_run_reads_);
+  append("string_run_fallbacks_total", "counter",
+         "Planned String run reads replaced by single-segment reads because of "
+         "relocation, read arena pressure, an I/O error or a failed check. "
+         "Runs still in write buffers are not counted.",
+         diagnostics.string_run_fallbacks_);
   append("shared_read_bytes", "gauge",
          "Reserved or retained shared read arena bytes, including framing, "
          "until the final return.",
