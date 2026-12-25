@@ -7202,6 +7202,7 @@ Task<EncodedCommandReply> ExecuteExecSequentialSort(
 // state across recovery.
 struct ExecWriteCheckpoint {
   unsigned owner_ = 0;
+  std::size_t expiration_effects_ = 0;
 };
 
 std::vector<unsigned> UniqueOwners(std::initializer_list<unsigned> owners) {
@@ -7233,6 +7234,7 @@ Task<absl::Status> BeginExecCommandUndo(
   for (unsigned owner : owners) {
     checkpoints->push_back(ExecWriteCheckpoint{
         .owner_ = owner,
+        .expiration_effects_ = writes[owner].expiration_effects_.size(),
     });
     writes[owner].collect_undo_ = true;
   }
@@ -7250,7 +7252,7 @@ Task<absl::Status> FinishExecCommandUndo(
   for (const ExecWriteCheckpoint& checkpoint : checkpoints) {
     writes[checkpoint.owner_].collect_undo_ = false;
   }
-  co_return co_await ForEachParticipantParallel(
+  absl::Status finished = co_await ForEachParticipantParallel(
       checkpoints.size(), [&checkpoints, &writes, rollback](std::size_t index) {
         storage::TxShardWrites& shard = writes[checkpoints[index].owner_];
         return std::pair{checkpoints[index].owner_,
@@ -7260,6 +7262,13 @@ Task<absl::Status> FinishExecCommandUndo(
                                       : g_storage->DiscardTxUndoLocal(txid);
                          }};
       });
+  if (rollback && finished.ok()) {
+    for (const ExecWriteCheckpoint& checkpoint : checkpoints) {
+      writes[checkpoint.owner_].DropExpirationEffects(
+          checkpoint.expiration_effects_);
+    }
+  }
+  co_return finished;
 }
 
 Task<EncodedCommandReply> ExecuteExecSequentialRename(
