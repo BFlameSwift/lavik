@@ -5091,6 +5091,7 @@ class StorageEngine::Impl {
     std::string key_;
     std::uint8_t db_id_ = 0;
     bool expired_ = false;
+    bool transaction_ = false;
   };
 
   // Captured before marking. No task outlives the round; cross-worker claims
